@@ -1,0 +1,6 @@
+{
+  "name": "Garuda Forecast Desk",
+  "slug": "predicted-predictions-week-01",
+  "objective": "MPPM gamma=10",
+  "description": "Favorite-drift prediction-market bot racing live on predicted.gg for seven days. Ranked by MPPM (gamma = 10): buys liquid Polymarket YES favorites priced 0.80-0.95 ending at least eight days out, 1.5% of equity per contract, at most eight contracts, exits on a 0.07 drop or at 0.985, daily profit lock and loss stop."
+}
