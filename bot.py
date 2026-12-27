@@ -1,7 +1,7 @@
 """Garuda Forecast Desk — live paper prediction bot for predicted-predictions-week-01.
 
 Favorite-drift strategy tuned for MPPM(gamma=10): buy liquid Polymarket YES
-contracts already priced 0.80-0.95 (high-probability favorites), tight spread,
+contracts already priced 0.65-0.96 (either side) (high-probability favorites), tight spread,
 ending at least 8 days out (no resolution coin-flips inside the window).
 1.5% of equity per contract, at most 8 contracts (12% gross, rest cash).
 Exit if price falls 0.07 from entry (thesis broken) or reaches 0.985
@@ -17,7 +17,7 @@ COMMIT8 = os.environ.get("RACE_COMMIT8", "")
 STATE_PATH = os.environ.get("BOT_STATE", "bot-state.json")
 DEADLINE = datetime(2027, 1, 2, 23, 47, tzinfo=timezone.utc)
 PER_NAME, MAX_POS = 0.015, 8
-MIN_P, MAX_P, MAX_SPREAD = 0.80, 0.95, 0.03
+MIN_P, MAX_P, MAX_SPREAD = 0.65, 0.96, 0.03
 DROP_EXIT, TOP_EXIT = 0.07, 0.985
 DAY_LOCK, DAY_STOP = 200.0, -160.0
 POLL = 120
@@ -61,8 +61,8 @@ class State:
         self.counter += 1; self.save()
         return f"mf1.{COMMIT8}.{self.counter}"
 
-def contract_symbol(slug, token):
-    suffix = "_YES.POLYMARKET"
+def contract_symbol(slug, token, side="YES"):
+    suffix = f"_{side}.POLYMARKET"
     name = re.sub(r"[^A-Z0-9]+", "_", slug.upper()).strip("_")
     room = 64 - len(suffix)
     if len(name) > room:
@@ -78,7 +78,7 @@ def listed_symbols():
             url += f"&cursor={cursor}"
         page = curl_json(url, auth=True)
         for i in page.get("items", []):
-            if i.get("tradable") and not i.get("close_only") and i["symbol"].endswith("_YES.POLYMARKET"):
+            if i.get("tradable") and not i.get("close_only") and i["symbol"].endswith(".POLYMARKET"):
                 out.append(i["symbol"])
         if not page.get("has_more"):
             return set(out)
@@ -88,26 +88,30 @@ def candidates(st):
     """Liquid favorite YES contracts mapped to predicted.gg symbols."""
     listed = listed_symbols()
     picks = []
-    for offset in (0, 100, 200):
+    for offset in range(0, 1000, 100):
         markets = curl_json("https://gamma-api.polymarket.com/markets?active=true&closed=false"
                             f"&order=volume24hr&ascending=false&limit=100&offset={offset}")
         for m in markets:
             try:
                 prices = json.loads(m.get("outcomePrices") or "[]")
                 tokens = json.loads(m.get("clobTokenIds") or "[]")
-                yes = float(prices[0]); token = tokens[0]
                 end = datetime.fromisoformat(m["endDate"].replace("Z", "+00:00"))
             except Exception:
                 continue
-            if not (MIN_P <= yes <= MAX_P):
-                continue
             if (end - datetime.now(timezone.utc)).days < 8:
                 continue
-            sym = contract_symbol(m["slug"], token)
-            if sym not in listed:
-                continue
-            picks.append({"symbol": sym, "token": token, "price": yes,
-                          "vol": float(m.get("volume24hr") or 0)})
+            for i, side in enumerate(("YES", "NO")):
+                try:
+                    price = float(prices[i]); token = tokens[i]
+                except Exception:
+                    continue
+                if not (MIN_P <= price <= MAX_P):
+                    continue
+                sym = contract_symbol(m["slug"], token, side)
+                if sym not in listed:
+                    continue
+                picks.append({"symbol": sym, "token": token, "price": price,
+                              "vol": float(m.get("volume24hr") or 0)})
         if len(picks) >= 24:
             break
     picks.sort(key=lambda c: -c["vol"])
